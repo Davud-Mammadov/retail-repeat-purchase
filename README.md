@@ -1,0 +1,130 @@
+![The second purchase — UK online retail, 2010–2011](visuals/cover.svg)
+
+# Repeat purchase in online retail
+
+**Should a CRM team follow up after 30 quiet days?** A UK gift retailer wants to choose an audience for a reminder and a fair window for measuring repeat purchases. This case reconstructs customer histories from 541,909 invoice lines.
+
+**SQL Server · T-SQL · Python · Pandas · Git**
+
+[Decision memo](reports/analysis.md) · [Analysis queries](sql/02_analysis.sql) · [Data dictionary](docs/dictionary.md)
+
+![Pipeline from UCI through Pandas and SQL Server to checked exports and SVG](visuals/pipeline.svg)
+
+### A fixed 90-day window
+
+![3,368 eligible customers, 1,523 repeat buyers, 45.22% repeat rate](visuals/kpi.svg)
+
+A repeat means buying on a **different calendar day** within 90 days of the first observed purchase. Including 966 customers with incomplete follow-up yields 41.88%. Use a fixed window when comparing cohorts.
+
+![Cumulative repeat rate rises from 5.40% by day 7 to 45.22% by day 90](visuals/timing.svg)
+
+**A 30-day scorecard misses 896 of 1,523 repeat buyers.** Of the 2,741 customers still inactive after day 30, 32.69% purchase by day 90. Use a control group to separate the effect of a reminder from purchases that would have happened anyway. [Checkpoint counts](reports/timing.csv)
+
+![Repeat rates by number of distinct products on the first purchase day](visuals/segments.svg)
+
+**The widest baskets lead by 7.43 percentage points over the narrowest.** The two middle groups provide the largest potential test audience with 1,707 customers still inactive after 30 days. Randomize within each group because their historical rates differ. [Segment results](reports/segments.csv)
+
+## Executive summary
+
+Start with a day-31 experiment in the 6–15 and 16–30 product groups. Measure incremental repeat purchases through day 90. Keep gross value secondary because the highest-spending tenth of repeat buyers accounts for 52.13% of subsequent value.
+
+## Business context and questions
+
+The decision scenario is hypothetical. The underlying transactions are real. CRM owns contact timing, merchandising wants to understand basket mix, and analytics owns the measurement design.
+
+The study tests three expectations. Most repeaters return in the first month, broader baskets are associated with more repeats, and the breadth pattern survives removal of boundary months. The first expectation fails. The other two hold descriptively.
+
+| Business question | Evidence |
+|---|---|
+| 1. Who has a complete observation window? | [Eligibility](reports/coverage.csv) |
+| 2. How quickly do buyers return? | [Timing](reports/timing.csv) |
+| 3. How does the rate change month to month? | [Cohorts](reports/cohorts.csv) |
+| 4. Which basket group returns most often? | [Breadth](reports/segments.csv) |
+| 5. Where is the largest day-31 test audience? | [Audience](reports/segments.csv) |
+| 6. Does the pattern survive excluding boundary months? | [Sensitivity](reports/sensitivity.csv) |
+| 7. How often does a second purchase lead to a third observed day? | [Frequency](reports/followup.csv) |
+| 8. How concentrated is follow-up value? | [Spending](reports/followup.csv) |
+| 9. How much does the denominator matter? | [Incomplete histories](reports/bias.csv) |
+| 10. How sensitive is gross value to duplicate handling? | [Alternative rule](reports/duplicates.csv) |
+
+## Dataset and data model
+
+The workbook covers 1 December 2010 through 9 December 2011. Customers include wholesalers. A UK-based seller serves multiple countries. The analysis retains all markets.
+
+![ER diagram showing Customer to Invoice and Invoice to Item, both one-to-many](visuals/model.svg)
+
+One customer can have multiple invoices on the same date. This happens on the first day for 213 customers. The model preserves invoices for reconciliation and combines them into purchase days for retention. [Field definitions](docs/dictionary.md)
+
+## Data cleaning and Python processing
+
+[Preparation](python/prepare.py) verifies the ZIP digest, reads the worksheet, normalizes product codes and checks that each invoice maps to one customer, date and country. Exclusions are sequential.
+
+| Step | Rows removed | Rows left |
+|---|---:|---:|
+| Source | — | 541,909 |
+| Missing customer ID | 135,080 | 406,829 |
+| Cancellation or nonpositive units or price | 8,945 | 397,884 |
+| Outside the merchandise code pattern | 1,547 | 396,337 |
+
+The [quality profile](reports/quality.csv) flags 5,187 possible duplicates among retained lines. The workbook lacks a unique invoice-line identifier. Keeping repeated rows preserves possible legitimate purchases. Collapsing identical follow-up items changes gross value by 0.21%.
+
+## SQL analysis
+
+[The loader](python/run.py) inserts 4,334 customers, 18,402 invoices and 396,337 items in one transaction. Foreign keys reject broken links. [Two views](sql/01_model.sql) separate purchase days from customer histories. The key step runs after the day-level aggregation.
+
+```sql
+SELECT customer_id, purchase_date,
+       LEAD(purchase_date) OVER (
+           PARTITION BY customer_id ORDER BY purchase_date
+       ) AS next_day
+FROM rpt.Visit;
+```
+
+[The analysis](sql/02_analysis.sql) uses the first row per customer, retains non-returners in the denominator, compares months with LAG and ranks audiences by size. [Independent tests](sql/03_tests.sql) recalculate eligibility and gaps from invoice dates.
+
+## Exploratory analysis and key findings
+
+Entry month matters. The opening cohort returns at 57.81%, compared with 33.10% in May. Restricting entry to January–August gives 40.45% overall, with rates still increasing across the four basket groups. The first month may include established customers and the last eligible month is partial.
+
+Of 1,523 repeaters, 689 buy on two or more later dates. Gross merchandise value on days 1–90 totals £1,384,761.78, including £721,924.91 from the top 153 repeat buyers.
+
+## Business recommendations and limitations
+
+Refresh the baseline on current, contactable customers. Randomize a reminder against usual service and compare day-31–90 purchase rates across assigned groups. Monitor complaints and opt-outs. [Read the ten answers and experiment design](reports/analysis.md).
+
+First observed purchase can occur long after acquisition. Anonymous purchases cannot be linked. Product codes approximate merchandise. Gross figures exclude cancellation lines without matching them to sales. Costs, campaign exposure and permissions are unavailable. The data cannot establish profit, campaign impact or a current benchmark.
+
+## Repository structure
+
+| Path | Purpose |
+|---|---|
+| [data](data/README.md) | Source and local storage |
+| [sql](sql/) | Model, business questions and checks |
+| [python](python/) | Preparation, loading, export and rendering |
+| [visuals](visuals/) | Six generated SVGs |
+| [reports](reports/) | Decision memo and aggregate CSVs |
+| [docs](docs/) | Data dictionary and metric definitions |
+
+## Reproduction guide
+
+Tested on Windows with Python 3.13, SQL Server 2025 Developer, ODBC Driver 18, sqlcmd and Windows authentication. Use a dedicated local default instance database. The loader **replaces the contents of the three lab tables** and updates both views on each run. Run from the repository root in PowerShell.
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+python python/prepare.py
+# Once only, on a server where this database name is unused
+sqlcmd -S . -E -C -b -Q "CREATE DATABASE RetailReturnsLab"
+python python/run.py
+sqlcmd -S . -E -C -b -d RetailReturnsLab -i sql/03_tests.sql
+python python/visuals.py
+```
+
+Expect 3,368 eligible customers, 1,523 repeaters and a PASS message. For the gallery alone, run [visuals.py](python/visuals.py) against the committed exports. No database connection is needed for that step.
+
+## Data sources and credits
+
+Daqing Chen (2015), [Online Retail](https://archive.ics.uci.edu/dataset/352/online+retail), UCI Machine Learning Repository, [DOI 10.24432/C5BW33](https://doi.org/10.24432/C5BW33). Source and filtered, grouped derivatives are available under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Original code and documentation use the [MIT license](LICENSE).
+
+The published metrics come from executed queries on the cited dataset.
