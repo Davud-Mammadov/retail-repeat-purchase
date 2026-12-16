@@ -1,32 +1,28 @@
 ![The second purchase — UK online retail, 2010–2011](visuals/cover.svg)
 
-# Repeat purchase in online retail
+# Retail customer retention analysis
 
-**Should a CRM team follow up after 30 quiet days?** A UK gift retailer wants to choose an audience for a reminder and a fair window for measuring repeat purchases. This case reconstructs customer histories from 541,909 invoice lines.
+**Should a retailer send a reminder after 30 quiet days?** A UK gift retailer’s 541,909 invoice lines reveal that most repeat buyers return after the first month. The analysis identifies whom to include in a test and how long to measure its impact.
 
-**SQL Server · T-SQL · Python · Pandas · Git**
+`SQL Server 2025` · `T-SQL` · `Python` · `Pandas` · `Matplotlib` · `Git`
 
-[Decision memo](reports/analysis.md) · [Analysis queries](sql/02_analysis.sql) · [Data dictionary](docs/dictionary.md)
+[Decision memo](reports/analysis.md) · [SQL queries](sql/02_analysis.sql) · [Data dictionary](docs/dictionary.md) · [Reproduce the analysis](#reproduction-guide)
 
-![Pipeline from UCI through Pandas and SQL Server to checked exports and SVG](visuals/pipeline.svg)
+![From the UCI workbook through Pandas and SQL Server to checked CSVs and SVGs](visuals/pipeline.svg)
 
-### A fixed 90-day window
+![90-day executive dashboard. 1,523 of 3,368 buyers returned. 896 returned after day 30.](visuals/dashboard.svg)
 
-![3,368 eligible customers, 1,523 repeat buyers, 45.22% repeat rate](visuals/kpi.svg)
+### Executive summary
 
-A repeat means buying on a **different calendar day** within 90 days of the first observed purchase. Including 966 customers with incomplete follow-up yields 41.88%. Use a fixed window when comparing cohorts.
+- **Measure through day 90.** A 30-day scorecard misses 896 of 1,523 repeat buyers. Count purchases on a different calendar day and give each buyer the full observation window.
+- **Test a day-31 reminder.** The two largest eligible groups include 1,707 buyers. Randomize within each group to distinguish incremental purchases from the historical pattern.
+- **Track buyer conversion first.** Just 153 customers account for 52.13% of gross repeat value. A few large orders could dominate a campaign’s sales total.
 
-![Cumulative repeat rate rises from 5.40% by day 7 to 45.22% by day 90](visuals/timing.svg)
+## CRM opportunity
 
-**A 30-day scorecard misses 896 of 1,523 repeat buyers.** Of the 2,741 customers still inactive after day 30, 32.69% purchase by day 90. Use a control group to separate the effect of a reminder from purchases that would have happened anyway. [Checkpoint counts](reports/timing.csv)
+![Potential day-31 audience by first-day product count, with observed days 31–90 returns](visuals/audience.svg)
 
-![Repeat rates by number of distinct products on the first purchase day](visuals/segments.svg)
-
-**The widest baskets lead by 7.43 percentage points over the narrowest.** The two middle groups provide the largest potential test audience with 1,707 customers still inactive after 30 days. Randomize within each group because their historical rates differ. [Segment results](reports/segments.csv)
-
-## Executive summary
-
-Start with a day-31 experiment in the 6–15 and 16–30 product groups. Measure incremental repeat purchases through day 90. Keep gross value secondary because the highest-spending tenth of repeat buyers accounts for 52.13% of subsequent value.
+The 6–15 and 16–30 product groups have similar audience sizes (861 and 846). Their subsequent repeat rates differ by 6.43 percentage points. Check current volume and contact permissions before sizing the experiment. [Audience data](reports/segments.csv)
 
 ## Business context and questions
 
@@ -59,12 +55,9 @@ One customer can have multiple invoices on the same date. This happens on the fi
 
 [Preparation](python/prepare.py) verifies the ZIP digest, reads the worksheet, normalizes product codes and checks that each invoice maps to one customer, date and country. Exclusions are sequential.
 
-| Step | Rows removed | Rows left |
-|---|---:|---:|
-| Source | — | 541,909 |
-| Missing customer ID | 135,080 | 406,829 |
-| Cancellation or nonpositive units or price | 8,945 | 397,884 |
-| Outside the merchandise code pattern | 1,547 | 396,337 |
+![Data cleaning funnel from 541,909 source rows to 396,337 qualifying invoice lines](visuals/cleaning.svg)
+
+Missing IDs account for the largest exclusion, 135,080 lines. Monitor ID capture before using this measure to represent the whole customer base.
 
 The [quality profile](reports/quality.csv) flags 5,187 possible duplicates among retained lines. The workbook lacks a unique invoice-line identifier. Keeping repeated rows preserves possible legitimate purchases. Collapsing identical follow-up items changes gross value by 0.21%.
 
@@ -84,9 +77,31 @@ FROM rpt.Visit;
 
 ## Exploratory analysis and key findings
 
-Entry month matters. The opening cohort returns at 57.81%, compared with 33.10% in May. Restricting entry to January–August gives 40.45% overall, with rates still increasing across the four basket groups. The first month may include established customers and the last eligible month is partial.
+### How much does the observation window matter?
 
-Of 1,523 repeaters, 689 buy on two or more later dates. Gross merchandise value on days 1–90 totals £1,384,761.78, including £721,924.91 from the top 153 repeat buyers.
+![Cumulative repeat rate rises from 5.40% by day 7 to 45.22% by day 90](visuals/timing.svg)
+
+**A 30-day scorecard misses 896 of 1,523 repeat buyers.** Of the 2,741 customers still inactive after day 30, 32.69% purchase by day 90. Use a control group to separate the effect of a reminder from purchases that would have happened anyway. [Checkpoint counts](reports/timing.csv)
+
+Including 966 customers with incomplete follow-up yields 41.88% instead of 45.22%. Keep the 90-day eligibility rule consistent across cohorts.
+
+### Do entry months look alike?
+
+![Ten entry cohorts with a 90-day repeat rate benchmark of 45.22% and a partial September cohort](visuals/cohorts.svg)
+
+The opening cohort returns at 57.81%, compared with 33.10% in May. December may include established buyers. September covers only 54 buyers entering through 10 September. Use full entry months for planning. Restricting entry to January–August gives 40.45% overall. [Cohort data](reports/cohorts.csv)
+
+### Does the first basket help distinguish customers?
+
+![Repeat rates by number of distinct products on the first purchase day](visuals/segments.svg)
+
+The 31+ product group exceeds the 1–5 group by 7.43 percentage points. Rates also increase across the four groups in the [January–August sensitivity check](reports/sensitivity.csv). Use breadth for grouping in the test. The comparison cannot establish that adding products causes repeat purchases.
+
+### How concentrated is repeat value?
+
+![153 buyers make up 10.05% of repeat buyers and account for 52.13% of gross repeat value](visuals/concentration.svg)
+
+Of 1,523 repeat buyers, 689 buy on two or more later dates. Gross merchandise value on days 1–90 totals £1,384,761.78, including £721,924.91 from the top 153. Report gross value per assigned buyer alongside conversion. Future spending cannot identify whom to contact on day 31. [Follow-up data](reports/followup.csv)
 
 ## Business recommendations and limitations
 
@@ -101,7 +116,7 @@ First observed purchase can occur long after acquisition. Anonymous purchases ca
 | [data](data/README.md) | Source and local storage |
 | [sql](sql/) | Model, business questions and checks |
 | [python](python/) | Preparation, loading, export and rendering |
-| [visuals](visuals/) | Six generated SVGs |
+| [visuals](visuals/) | Executive dashboard and supporting SVGs |
 | [reports](reports/) | Decision memo and aggregate CSVs |
 | [docs](docs/) | Data dictionary and metric definitions |
 
@@ -122,6 +137,16 @@ python python/visuals.py
 ```
 
 Expect 3,368 eligible customers, 1,523 repeaters and a PASS message. For the gallery alone, run [visuals.py](python/visuals.py) against the committed exports. No database connection is needed for that step.
+
+### Optional SQL Server connection
+
+The Python loader defaults to the local instance with Windows authentication. To use another instance, set `RETAIL_ODBC` in your PowerShell session before running the loader. For example, for a local named instance:
+
+```powershell
+$env:RETAIL_ODBC = 'DRIVER={ODBC Driver 18 for SQL Server};SERVER=.\SQLEXPRESS;DATABASE=RetailReturnsLab;Trusted_Connection=yes;TrustServerCertificate=yes;'
+```
+
+The override accepts a complete ODBC connection string. Keep credentials outside the repository. The SQL safety check still requires the dedicated database name `RetailReturnsLab`. Use the same instance in both `sqlcmd` commands with `-S .\SQLEXPRESS` and adjust authentication as needed. Remove the session override with `Remove-Item Env:RETAIL_ODBC`.
 
 ## Data sources and credits
 

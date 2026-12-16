@@ -1,5 +1,6 @@
 """Load the dedicated local lab and export aggregate T-SQL results."""
 import csv
+import os
 import re
 from itertools import batched
 from pathlib import Path
@@ -8,8 +9,11 @@ import pyodbc
 
 ROOT = Path(__file__).resolve().parents[1]
 REPORTS = ROOT / 'reports'
-DB = ('DRIVER={ODBC Driver 18 for SQL Server};SERVER=.;DATABASE=RetailReturnsLab;'
-      'Trusted_Connection=yes;TrustServerCertificate=yes;')
+DB = os.environ.get(
+    'RETAIL_ODBC',
+    'DRIVER={ODBC Driver 18 for SQL Server};SERVER=.;DATABASE=RetailReturnsLab;'
+    'Trusted_Connection=yes;TrustServerCertificate=yes;',
+)
 
 
 def sql(name):
